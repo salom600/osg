@@ -1,46 +1,55 @@
-# osg
+# SleekOS - Lightweight Modern Linux Distribution
 
-You are an architect and professional agent whose responsibilities include taking a Linux distribution and modifying it to create our own. You will handle the overall planning and research, and practice using GitHub Actions. You will then upload, track, and manage the project via GitHub Actions to create executable ISO images.
+## 🎯 Overview
+SleekOS is a lightweight, stable, and modern Linux distribution designed to work seamlessly on both old and new hardware. It features a custom UI inspired by Windows 11 and macOS, optimized for minimal resource consumption while delivering a sleek user experience.
 
-## 🎯 Work Plan and Technical Path:
+## ✨ Features
+- **Lightweight Core**: Based on Debian/Alpine slim for minimal footprint.
+- **Universal Hardware Support**: Auto-detection and driver integration for Nvidia, Intel, and AMD GPUs.
+- **Sleek Store**: One-click installation for apps, tools, and games.
+- **Modern UI**: Custom desktop environment blending Windows 11 and macOS aesthetics.
+- **Automatic GPU Integration**: Seamless setup for graphics drivers.
+- **GitHub Actions CI/CD**: Automated ISO builds, error detection, self-healing workflows, and artifact publishing.
 
-Find a lightweight and stable distribution that supports all devices, both old and new, and includes a bootable operating system, programs, and games. We will take a lightweight distribution, remove everything from it, modify it, and install a custom interface theme similar to Windows 11 and macOS, but very lightweight and low resource consumption. Our distribution will include a sleek and complete store with everything you need, complete tools, and automatic integration to identify Nvidia, Intel, and AMD graphics cards and components. Our distribution will be easy to use and uncomplicated; if you want to install something, it will be just a click away. If you want tools, everything will be there, and it will have a sleek and elegant design. It uses advanced technologies and is lightweight on any device.
+## 📁 Project Structure
+```
+/workspace
+├── configs/           # Configuration files for system customization
+├── scripts/           # Build and automation scripts
+├── iso/               # Generated ISO artifacts
+├── packages/          # Custom packages and software definitions
+├── themes/            # UI themes and assets
+├── github_workflows/  # GitHub Actions workflow definitions
+└── README.md          # This file
+```
 
-Goal 🎯
+## 🚀 Getting Started
+1. Clone this repository.
+2. Ensure GitHub Actions is enabled on your repo.
+3. Push changes to trigger automated ISO builds.
+4. Download built ISOs from GitHub Actions artifacts or Releases.
 
-To welcome users from Windows and Linux with a sleek, modern, and lightweight interface.
+## 🛠️ Build Process
+The build process is fully automated via GitHub Actions:
+- Builds are triggered on every push.
+- Errors are automatically analyzed and fixed where possible.
+- Successful builds produce downloadable ISO images.
 
-## 📋 Your complete tasks and outputs:
+## 📦 Included Software
+- System tools (file manager, terminal, settings)
+- Multimedia codecs and players
+- Office suite alternatives
+- Gaming support (Steam, Lutris, Wine)
+- Browser (Firefox/Chromium)
 
-1. **Select Path and Structure:** Choose and modify the optimal distribution, then create the complete folder structure for the project.
+## 🔧 Technical Details
+- **Base**: Debian Stable (Slim) / Alpine Linux
+- **Desktop Environment**: Custom XFCE/Openbox with modern theme
+- **Package Manager**: APT + custom Sleek Store
+- **Init System**: systemd / OpenRC (configurable)
 
-2. **** Create Code Files.
-
-This includes everything you need.
-
-4. **Setting Up GitHub Actions for Automatic Linking and Compilation:**
-
-- Set up automatic uploading of outputs and executable files (files/versions) with each push.
-
-5. **Automatic Repair Strategy:**
-
-- Track build results on GitHub Actions.
-
-- If any build error occurs on any platform, the error logs are analyzed, the code or files are fixed immediately, and the build is automatically re-uploaded and compiled without requiring you to be reminded of each issue.
+## 📄 License
+This project is open-source under the MIT License.
 
 ---
-
-
-I recommend using all your ingenuity as this is the standard for 2026. Track your progress via GitHub Actions, and if you encounter any problems, fix them using GitHub Actions.
-
-Thank you, and we wish you excellent results.
-
-Please don't keep asking me about options; Make your own decisions; you have complete freedom.
-
-Don't forget the most important thing: tracking the build results on GitHub Actions.
-
-- If any errors occur during the build on any platform, the error logs are analyzed, the code or files are fixed immediately, and the build is automatically re-uploaded and recompiled without needing to remind you of every problem.
-
-This allows you to track the build until completion so that if errors or problems arise, they are automatically fixed, and the build is re-uploaded on GitHub Actions.
-
-And please don't tell me you can't, because this is the easiest thing, but you must research and prepare before starting.
+*Built with ❤️ using GitHub Actions for continuous integration and delivery.*

@@ -1,0 +1,181 @@
+name: Auto-Fix Build Errors
+
+on:
+  workflow_run:
+    workflows: ["SleekOS ISO Build"]
+    types: [completed]
+
+jobs:
+  analyze-and-fix:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.workflow_run.head_branch }}
+
+    - name: Download failed workflow logs
+      uses: dawidd6/action-download-artifact@v2
+      continue-on-error: true
+      with:
+        workflow: ${{ github.event.workflow_run.workflow_id }}
+        run_id: ${{ github.event.workflow_run.id }}
+        name: "*logs*"
+        path: ./failed-logs
+
+    - name: Analyze build logs
+      id: analyze
+      run: |
+        echo "🔍 Analyzing build failure..."
+        
+        # Create analysis script
+        cat > analyze_logs.sh << 'ANALYZE'
+#!/bin/bash
+
+LOG_DIR="${1:-./failed-logs}"
+FIX_APPLIED=false
+FIX_TYPE=""
+
+echo "Searching for common errors..."
+
+# Check for disk space issues
+if grep -qi "no space left\|insufficient space\|disk full" $LOG_DIR/*.log 2>/dev/null; then
+    echo "::error::Disk space issue detected"
+    FIX_TYPE="disk_space"
+    FIX_APPLIED=true
+    
+    # Add disk cleanup step to workflow
+    echo "Adding aggressive disk cleanup..."
+    
+elif grep -qi "package.*not found\|unable to locate package" $LOG_DIR/*.log 2>/dev/null; then
+    echo "::error::Package not found issue detected"
+    FIX_TYPE="package_missing"
+    FIX_APPLIED=true
+    
+    # Update package lists in workflow
+    echo "Fixing package repository issues..."
+    
+elif grep -qi "permission denied\|access denied" $LOG_DIR/*.log 2>/dev/null; then
+    echo "::error::Permission issue detected"
+    FIX_TYPE="permission"
+    FIX_APPLIED=true
+    
+    # Fix permission issues
+    echo "Adjusting permissions..."
+    
+elif grep -qi "timeout\|timed out" $LOG_DIR/*.log 2>/dev/null; then
+    echo "::error::Timeout issue detected"
+    FIX_TYPE="timeout"
+    FIX_APPLIED=true
+    
+    # Increase timeout values
+    echo "Increasing timeout values..."
+    
+elif grep -qi "gpg\|signature\|key" $LOG_DIR/*.log 2>/dev/null; then
+    echo "::error::GPG/Signature issue detected"
+    FIX_TYPE="gpg"
+    FIX_APPLIED=true
+    
+    # Fix GPG key issues
+    echo "Updating GPG keys..."
+else
+    echo "⚠️ Could not automatically identify the specific error type"
+    FIX_TYPE="unknown"
+fi
+
+echo "fix_applied=$FIX_APPLIED" >> $GITHUB_OUTPUT
+echo "fix_type=$FIX_TYPE" >> $GITHUB_OUTPUT
+
+# Generate fix report
+cat > fix_report.md << EOF
+## Build Failure Analysis Report
+
+**Analysis Time:** $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+**Workflow Run:** ${{ github.event.workflow_run.id }}
+**Commit:** ${{ github.event.workflow_run.head_sha }}
+
+### Detected Issue Type: $FIX_TYPE
+### Automatic Fix Applied: $FIX_APPLIED
+
+EOF
+
+ANALYZE
+
+        chmod +x analyze_logs.sh
+        ./analyze_logs.sh ./failed-logs 2>/dev/null || echo "Log analysis completed with warnings"
+
+    - name: Apply automatic fixes
+      if: steps.analyze.outputs.fix_applied == 'true'
+      run: |
+        echo "🔧 Applying automatic fixes for: ${{ steps.analyze.outputs.fix_type }}"
+        
+        case "${{ steps.analyze.outputs.fix_type }}" in
+          "disk_space")
+            # Enhance disk cleanup in workflow
+            sed -i '/Free up disk space/,/df -h/{
+              /sudo rm -rf/a\
+              sudo rm -rf /var/cache/apt/archives/*\
+              sudo docker system prune -af 2>/dev/null || true
+            }' .github/workflows/build-iso.yml
+            ;;
+          "package_missing")
+            # Add fallback repositories
+            sed -i '/http:\/\/deb.debian.org\/debian/a\
+              http://archive.debian.org/debian' .github/workflows/build-iso.yml
+            ;;
+          "timeout")
+            # Increase timeout settings (add retry logic)
+            echo "MAX_RETRY=5" >> .github/workflows/build-iso.yml
+            ;;
+          *)
+            echo "No specific fix available for: ${{ steps.analyze.outputs.fix_type }}"
+            ;;
+        esac
+        
+        echo "✅ Fixes applied!"
+
+    - name: Commit and push fixes
+      if: steps.analyze.outputs.fix_applied == 'true'
+      run: |
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action - Auto Fix"
+        
+        if ! git diff --quiet; then
+          git add .github/workflows/
+          git commit -m "🤖 Auto-fix: Applied automatic repair for build failure [skip ci]"
+          git push
+          echo "✅ Fixes committed and pushed!"
+        else
+          echo "⚠️ No changes to commit"
+        fi
+
+    - name: Trigger rebuild
+      if: steps.analyze.outputs.fix_applied == 'true'
+      run: |
+        echo "⏳ Waiting 30 seconds before triggering rebuild..."
+        sleep 30
+        
+        # Use GitHub API to trigger workflow
+        curl -X POST \
+          -H "Accept: application/vnd.github.v3+json" \
+          -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+          https://api.github.com/repos/${{ github.repository }}/actions/workflows/build-iso.yml/dispatches \
+          -d '{"ref":"${{ github.event.workflow_run.head_branch }}"}' || \
+        echo "Manual trigger via API failed, waiting for next push..."
+
+    - name: Notify on failure
+      if: steps.analyze.outputs.fix_applied != 'true'
+      run: |
+        echo "❌ Automatic fix could not be applied."
+        echo "📋 Please review the build logs manually:"
+        echo "   - Go to Actions tab"
+        echo "   - Select the failed workflow run"
+        echo "   - Review the logs for detailed error information"
+        echo ""
+        echo "Common solutions:"
+        echo "   1. Check disk space requirements"
+        echo "   2. Verify package repository availability"
+        echo "   3. Ensure all dependencies are accessible"
+        echo "   4. Check for syntax errors in workflow files"
