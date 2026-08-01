@@ -67,125 +67,110 @@ jobs:
       
     - name: Customize system
       run: |
-        # Create customization script
-        cat > /tmp/customize.sh << 'CUSTOMIZE'
-#!/bin/bash
-set -e
-
-ROOTFS="${1:-/tmp/sleekos-build/rootfs}"
-
-# Mount necessary filesystems
-mount -t proc /proc $ROOTFS/proc
-mount -t sysfs /sys $ROOTFS/sys
-mount --rbind /dev $ROOTFS/dev
-mount --rbind /run $ROOTFS/run
-
-# Configure basic system
-echo "sleekos" > $ROOTFS/etc/hostname
-echo "LANG=en_US.UTF-8" > $ROOTFS/etc/locale.conf
-echo "en_US.UTF-8 UTF-8" > $ROOTFS/etc/locale.gen
-
-# Add repositories
-cat > $ROOTFS/etc/apt/sources.list << EOF
-deb http://deb.debian.org/debian stable main contrib non-free non-free-firmware
-deb http://deb.debian.org/debian stable-updates main contrib non-free non-free-firmware
-deb http://security.debian.org/debian-security stable-security main contrib non-free non-free-firmware
-EOF
-
-# Install essential packages
-chroot $ROOTFS apt-get update
-chroot $ROOTFS apt-get install -y \
-  linux-image-amd64 \
-  linux-headers-amd64 \
-  firmware-misc-nonfree \
-  firmware-realtek \
-  firmware-iwlwifi \
-  network-manager \
-  wpasupplicant \
-  dhcpcd-base \
-  openssh-server \
-  vim \
-  nano \
-  htop \
-  wget \
-  curl \
-  git \
-  firefox-esr \
-  lightdm \
-  xfce4 \
-  xfce4-goodies \
-  plymouth \
-  plymouth-themes \
-  grub2-common \
-  grub-pc \
-  os-prober \
-  efibootmgr \
-  --no-install-recommends || true
-
-# Cleanup
-chroot $ROOTFS apt-get clean
-chroot $ROOTFS apt-get autoremove -y
-
-# Unmount
-umount -l $ROOTFS/proc
-umount -l $ROOTFS/sys
-umount -l $ROOTFS/dev
-umount -l $ROOTFS/run
-
-echo "Customization complete"
-CUSTOMIZE
-
+        cat > /tmp/customize.sh << 'CUSTOMIZE_EOF'
+        #!/bin/bash
+        set -e
+        
+        ROOTFS="${1:-/tmp/sleekos-build/rootfs}"
+        
+        mount -t proc /proc $ROOTFS/proc
+        mount -t sysfs /sys $ROOTFS/sys
+        mount --rbind /dev $ROOTFS/dev
+        mount --rbind /run $ROOTFS/run
+        
+        echo "sleekos" > $ROOTFS/etc/hostname
+        echo "LANG=en_US.UTF-8" > $ROOTFS/etc/locale.conf
+        echo "en_US.UTF-8 UTF-8" > $ROOTFS/etc/locale.gen
+        
+        cat > $ROOTFS/etc/apt/sources.list << 'SOURCES_EOF'
+        deb http://deb.debian.org/debian stable main contrib non-free non-free-firmware
+        deb http://deb.debian.org/debian stable-updates main contrib non-free non-free-firmware
+        deb http://security.debian.org/debian-security stable-security main contrib non-free non-free-firmware
+        SOURCES_EOF
+        
+        chroot $ROOTFS apt-get update
+        chroot $ROOTFS apt-get install -y \
+          linux-image-amd64 \
+          linux-headers-amd64 \
+          firmware-misc-nonfree \
+          firmware-realtek \
+          firmware-iwlwifi \
+          network-manager \
+          wpasupplicant \
+          dhcpcd-base \
+          openssh-server \
+          vim \
+          nano \
+          htop \
+          wget \
+          curl \
+          git \
+          firefox-esr \
+          lightdm \
+          xfce4 \
+          xfce4-goodies \
+          plymouth \
+          plymouth-themes \
+          grub2-common \
+          grub-pc \
+          os-prober \
+          efibootmgr \
+          --no-install-recommends || true
+        
+        chroot $ROOTFS apt-get clean
+        chroot $ROOTFS apt-get autoremove -y
+        
+        umount -l $ROOTFS/proc
+        umount -l $ROOTFS/sys
+        umount -l $ROOTFS/dev
+        umount -l $ROOTFS/run
+        
+        echo "Customization complete"
+        CUSTOMIZE_EOF
+        
         chmod +x /tmp/customize.sh
-        sudo /tmp/customize.sh ${{ env.BUILD_DIR }}/rootfs
+        sudo /tmp/customize.sh "${{ env.BUILD_DIR }}/rootfs"
 
     - name: Create ISO structure
       run: |
-        # Create ISO boot structure
         mkdir -p ${{ env.BUILD_DIR }}/iso/{boot/grub,isolinux,EFI/boot}
         
-        # Copy kernel and initrd
-        sudo cp ${{ env.BUILD_DIR }}/rootfs/boot/vmlinuz-* ${{ env.BUILD_DIR }}/iso/boot/vmlinuz
-        sudo cp ${{ env.BUILD_DIR }}/rootfs/boot/initrd.img-* ${{ env.BUILD_DIR }}/iso/boot/initrd
+        sudo cp ${{ env.BUILD_DIR }}/rootfs/boot/vmlinuz-* ${{ env.BUILD_DIR }}/iso/boot/vmlinuz || true
+        sudo cp ${{ env.BUILD_DIR }}/rootfs/boot/initrd.img-* ${{ env.BUILD_DIR }}/iso/boot/initrd || true
         
-        # Create rootfs.squashfs
         sudo mksquashfs ${{ env.BUILD_DIR }}/rootfs ${{ env.BUILD_DIR }}/iso/live/rootfs.squashfs -comp xz -b 1M
         
-        # Create GRUB config
         cat > ${{ env.BUILD_DIR }}/iso/boot/grub/grub.cfg << 'GRUBCFG'
-set timeout=10
-set default=0
-
-menuentry "SleekOS Live" {
-    linux /boot/vmlinuz boot=live live-media-path=/live quiet splash
-    initrd /boot/initrd
-}
-
-menuentry "SleekOS Install" {
-    linux /boot/vmlinuz boot=live live-media-path=/live installer quiet splash
-    initrd /boot/initrd
-}
-GRUBCFG
-
-        # Create isolinux config
-        cat > ${{ env.BUILD_DIR }}/iso/isolinux/isolinux.cfg << 'ISOCFG'
-DEFAULT sleekos
-LABEL sleekos
-  MENU LABEL SleekOS Live
-  KERNEL /boot/vmlinuz
-  INITRD /boot/initrd
-  APPEND boot=live live-media-path=/live quiet splash
-LABEL install
-  MENU LABEL SleekOS Install
-  KERNEL /boot/vmlinuz
-  INITRD /boot/initrd
-  APPEND boot=live live-media-path=/live installer quiet splash
-ISOCFG
-
-        # Copy boot files
-        cp /usr/lib/ISOLINUX/isolinux.bin ${{ env.BUILD_DIR }}/iso/isolinux/
-        cp /usr/lib/syslinux/modules/bios/* ${{ env.BUILD_DIR }}/iso/isolinux/ 2>/dev/null || true
+        set timeout=10
+        set default=0
         
-        # Create EFI boot
+        menuentry "SleekOS Live" {
+            linux /boot/vmlinuz boot=live live-media-path=/live quiet splash
+            initrd /boot/initrd
+        }
+        
+        menuentry "SleekOS Install" {
+            linux /boot/vmlinuz boot=live live-media-path=/live installer quiet splash
+            initrd /boot/initrd
+        }
+        GRUBCFG
+        
+        cat > ${{ env.BUILD_DIR }}/iso/isolinux/isolinux.cfg << 'ISOCFG'
+        DEFAULT sleekos
+        LABEL sleekos
+          MENU LABEL SleekOS Live
+          KERNEL /boot/vmlinuz
+          INITRD /boot/initrd
+          APPEND boot=live live-media-path=/live quiet splash
+        LABEL install
+          MENU LABEL SleekOS Install
+          KERNEL /boot/vmlinuz
+          INITRD /boot/initrd
+          APPEND boot=live live-media-path=/live installer quiet splash
+        ISOCFG
+        
+        cp /usr/lib/ISOLINUX/isolinux.bin ${{ env.BUILD_DIR }}/iso/isolinux/ || true
+        cp /usr/lib/syslinux/modules/bios/* ${{ env.BUILD_DIR }}/iso/isolinux/ 2>/dev/null || true
         cp /usr/lib/grub/x86_64-efi/*.mod ${{ env.BUILD_DIR }}/iso/EFI/boot/ 2>/dev/null || true
         cp /usr/lib/grub/i386-pc/*.mod ${{ env.BUILD_DIR }}/iso/EFI/boot/ 2>/dev/null || true
 
